@@ -188,6 +188,16 @@ ts-pw-e2e-agentic-platform/
 
 ---
 
+## 📚 Platform Documentation
+
+- 📄 **[Platform Architecture Specification](docs/qe-platform/platform-architecture.md)** — Comprehensive 5-tier architecture & 7-stage lineage.
+- ⚙️ **[Orchestration & State Management Specification](docs/qe-platform/orchestration-and-state.md)** — State machine, atomic persistence, mutex locking & pause/resume.
+- 🛡️ **[Governance Gate & Artifact Contract Specification](docs/qe-platform/governance-and-artifacts.md)** — Human authorization gate, empty test plan guard & `ART-001..007` contract lineage.
+- 📐 **[ADR-001: Jira Connector vs MCP Tool Integration](docs/qe-platform/decisions/ADR-001-Jira-Connector-vs-MCP.md)** — Architectural decision record for requirement ingestion.
+- 📖 **[Playwright Framework Handbook](docs/framework-architecture.md)** — Deep dive into the underlying Playwright framework.
+
+---
+
 ## 🚀 Getting Started
 
 ### Prerequisites
