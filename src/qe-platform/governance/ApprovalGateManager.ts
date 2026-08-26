@@ -73,8 +73,16 @@ export class ApprovalGateManager {
 
     // 3. Map All Scenarios & Determine Eligibility
     const scenarios = testPlanArtifact.payload.scenarios || [];
-    const allScenarioIds = new Set(scenarios.map((s) => s.id));
+    if (scenarios.length === 0 && input.decision !== 'REJECTED') {
+      throw createPlatformError(
+        'EMPTY_TEST_PLAN_APPROVAL_FORBIDDEN',
+        'VALIDATION',
+        'Cannot approve a TestPlanArtifact containing 0 test scenarios',
+        { retryable: false }
+      );
+    }
 
+    const allScenarioIds = new Set(scenarios.map((s) => s.id));
     const eligibleScenarios = scenarios.filter((s) => s.classification === 'VERIFIED');
     const eligibleScenarioIds = new Set(eligibleScenarios.map((s) => s.id));
 

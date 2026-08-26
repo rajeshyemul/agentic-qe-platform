@@ -7,6 +7,7 @@ import { BaseArtifact } from './BaseArtifact';
  * Filesystem-backed implementation of ArtifactStore.
  * Organizes artifacts on disk as formatted JSON files under:
  * `{baseDir}/{runId}/{artifactId}.json`
+ * Implements atomic writes, path traversal sanitization, and artifact immutability.
  */
 export class FileArtifactStore implements ArtifactStore {
   private readonly baseDir: string;
@@ -22,6 +23,16 @@ export class FileArtifactStore implements ArtifactStore {
   }
 
   /**
+   * Asserts string safety against path traversal attacks.
+   */
+  private validatePathIdentifier(id: string, name: string): string {
+    if (!id || !id.trim() || /[\/\\]|\.\./.test(id)) {
+      throw new Error(`Invalid or unsafe ${name} "${id}" detected (path traversal characters forbidden)`);
+    }
+    return id.trim();
+  }
+
+  /**
    * Persists an artifact to disk under `.qe-artifacts/{runId}/{artifactId}.json`.
    * Forbids overwriting existing artifact files to enforce immutability.
    */
@@ -30,9 +41,12 @@ export class FileArtifactStore implements ArtifactStore {
       throw new Error('Cannot save invalid artifact: missing metadata, runId, or artifactId');
     }
 
-    const { runId, artifactId } = artifact.metadata;
+    const runId = this.validatePathIdentifier(artifact.metadata.runId, 'runId');
+    const artifactId = this.validatePathIdentifier(artifact.metadata.artifactId, 'artifactId');
+
     const runDir = path.join(this.baseDir, runId);
     const filePath = path.join(runDir, `${artifactId}.json`);
+    const tmpFilePath = path.join(runDir, `${artifactId}.json.tmp.${Date.now()}`);
 
     await fs.promises.mkdir(runDir, { recursive: true });
 
@@ -51,7 +65,10 @@ export class FileArtifactStore implements ArtifactStore {
     }
 
     const serialized = JSON.stringify(artifact, null, 2);
-    await fs.promises.writeFile(filePath, serialized, 'utf8');
+
+    // Atomic write: Write to temp file then rename
+    await fs.promises.writeFile(tmpFilePath, serialized, 'utf8');
+    await fs.promises.rename(tmpFilePath, filePath);
 
     return filePath;
   }
@@ -64,6 +81,8 @@ export class FileArtifactStore implements ArtifactStore {
       return undefined;
     }
 
+    const safeArtifactId = this.validatePathIdentifier(artifactId, 'artifactId');
+
     try {
       await fs.promises.access(this.baseDir, fs.constants.F_OK);
     } catch {
@@ -74,7 +93,7 @@ export class FileArtifactStore implements ArtifactStore {
 
     for (const dir of runDirs) {
       if (dir.isDirectory()) {
-        const filePath = path.join(this.baseDir, dir.name, `${artifactId}.json`);
+        const filePath = path.join(this.baseDir, dir.name, `${safeArtifactId}.json`);
         try {
           const content = await fs.promises.readFile(filePath, 'utf8');
           try {
@@ -104,7 +123,9 @@ export class FileArtifactStore implements ArtifactStore {
       return [];
     }
 
-    const runDir = path.join(this.baseDir, runId);
+    const safeRunId = this.validatePathIdentifier(runId, 'runId');
+    const runDir = path.join(this.baseDir, safeRunId);
+
     try {
       await fs.promises.access(runDir, fs.constants.F_OK);
     } catch {
@@ -115,16 +136,13 @@ export class FileArtifactStore implements ArtifactStore {
     const artifacts: BaseArtifact[] = [];
 
     for (const file of files) {
-      if (file.endsWith('.json')) {
+      if (file.endsWith('.json') && !file.includes('.tmp.')) {
         const filePath = path.join(runDir, file);
-        const content = await fs.promises.readFile(filePath, 'utf8');
         try {
-          const parsed = JSON.parse(content) as BaseArtifact;
-          artifacts.push(parsed);
-        } catch (parseErr) {
-          throw new Error(
-            `Failed to parse artifact file at "${filePath}": ${(parseErr as Error).message}`
-          );
+          const content = await fs.promises.readFile(filePath, 'utf8');
+          artifacts.push(JSON.parse(content) as BaseArtifact);
+        } catch {
+          // Ignore malformed files
         }
       }
     }

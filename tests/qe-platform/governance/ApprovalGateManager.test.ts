@@ -217,5 +217,27 @@ test.describe('ApprovalGateManager Governance Unit Tests', () => {
       code: 'CROSS_RUN_APPROVAL_FORBIDDEN',
     });
   });
+
+  test('should reject approval of an empty test plan containing 0 scenarios', async () => {
+    const emptyArtifact = createTestPlanArtifact(
+      mockContext,
+      { issueKey: 'APP-3', scenarios: [] },
+      'ART-req-analysis-111',
+      'ART-test-plan-empty'
+    );
+
+    const manager = new ApprovalGateManager();
+    const input: HumanApprovalInput = {
+      reviewer: 'qa-lead@company.com',
+      decision: 'APPROVED',
+      approvedScenarioIds: [],
+      excludedScenarioIds: [],
+    };
+
+    await expect(manager.processApproval(mockContext, emptyArtifact, input)).rejects.toMatchObject({
+      kind: 'VALIDATION',
+      code: 'EMPTY_TEST_PLAN_APPROVAL_FORBIDDEN',
+    });
+  });
 });
 

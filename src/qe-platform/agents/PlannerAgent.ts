@@ -22,19 +22,23 @@ export class PlannerAgent
   private readonly configPath: string;
 
   constructor(
-    llmHandler?: LLMReasoningHandler,
+    runtimeOrLlm?: AgentRuntime | LLMReasoningHandler,
     playwrightTool?: PlaywrightMCPTool,
     configPath = 'config/agents/planner.yaml'
   ) {
     this.configPath = configPath;
-    this.runtime = new AgentRuntime(configPath, llmHandler, undefined, playwrightTool);
+    if (runtimeOrLlm && 'executePlanner' in runtimeOrLlm) {
+      this.runtime = runtimeOrLlm as AgentRuntime;
+    } else {
+      this.runtime = new AgentRuntime(configPath, runtimeOrLlm as LLMReasoningHandler, undefined, playwrightTool);
+    }
   }
 
   /**
-   * Executes evidence-based test planning using input RequirementAnalysisArtifact.
+   * Executes live browser exploration and produces an evidence-classified TestPlanArtifact (ART-003).
    *
-   * @param context Execution run context
-   * @param inputArtifact Input RequirementAnalysisArtifact produced by RequirementAnalysisAgent
+   * @param context Active AgentRunContext
+   * @param inputArtifact RequirementAnalysisArtifact (ART-002) produced by RequirementAnalysisAgent
    */
   async run(
     context: AgentRunContext,
@@ -70,8 +74,43 @@ export class PlannerAgent
       };
     }
 
-    const result = await this.runtime.executePlanner(context, inputArtifact, this.configPath);
+    if (
+      !inputArtifact.metadata ||
+      inputArtifact.metadata.artifactType !== 'requirement-analysis' ||
+      !inputArtifact.payload
+    ) {
+      return {
+        status: 'FAILED',
+        error: createPlatformError(
+          'INVALID_INPUT_ARTIFACT',
+          'VALIDATION',
+          'Input artifact must be a valid RequirementAnalysisArtifact (ART-002)',
+          { retryable: false }
+        ),
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
 
+    if (inputArtifact.metadata.runId !== context.runId) {
+      return {
+        status: 'FAILED',
+        error: createPlatformError(
+          'CROSS_RUN_PLANNING_FORBIDDEN',
+          'VALIDATION',
+          `Cross-run planning attempt detected! Context runId (${context.runId}) does not match artifact runId (${inputArtifact.metadata.runId})`,
+          { retryable: false }
+        ),
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
+    const result = await this.runtime.executePlanner(
+      context,
+      inputArtifact,
+      this.configPath
+    );
     return {
       ...result,
       executedAt: new Date().toISOString(),

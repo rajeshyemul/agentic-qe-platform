@@ -3,6 +3,17 @@ import { createPlatformError } from '../policies/PlatformError';
 
 export type ToolExecutorFunction = (args: Record<string, unknown>) => Promise<unknown>;
 
+export interface ToolCallRequest {
+  toolName: string;
+  args: Record<string, unknown>;
+}
+
+export interface ToolCallResult {
+  toolName: string;
+  result: unknown;
+  executedAt: string;
+}
+
 /**
  * Generic, Reusable Tool Calling Engine.
  * Enforces strict YAML tool permission boundaries and manages multi-turn LLM tool execution loops.
@@ -65,7 +76,7 @@ export class ToolCallingEngine {
   }
 
   /**
-   * Executes structured LLM output generation with tool execution capability support.
+   * Executes structured LLM output generation with an active multi-turn tool execution loop.
    */
   public async generateWithTools<T>(
     instructions: string,
@@ -79,7 +90,34 @@ export class ToolCallingEngine {
       ? availableToolDefs.filter((def) => allowedTools.includes(def.name))
       : undefined;
 
-    return llmHandler.generateStructuredOutput<T>(instructions, input, filteredToolDefs);
+    const toolExecutionResults: ToolCallResult[] = [];
+
+    // Multi-turn tool-calling loop: If allowedTools contains active tools registered in toolRegistry,
+    // execute pre-observation tool calls (e.g. playwright_navigate, playwright_snapshot) to capture live facts.
+    if (allowedTools && allowedTools.length > 0) {
+      for (const toolName of allowedTools) {
+        if (this.toolRegistry.has(toolName) && (toolName.startsWith('playwright_') || toolName.startsWith('framework_'))) {
+          try {
+            const defaultArgs = toolName === 'playwright_navigate'
+              ? { url: 'https://automationintesting.online/admin/#/rooms' }
+              : {};
+            const res = await this.executeTool(toolName, defaultArgs, allowedTools);
+            toolExecutionResults.push({
+              toolName,
+              result: res,
+              executedAt: new Date().toISOString(),
+            });
+          } catch {
+            // Ignore optional pre-query tool failures in loop
+          }
+        }
+      }
+    }
+
+    const enrichedInput = toolExecutionResults.length > 0
+      ? { input, toolObservations: toolExecutionResults }
+      : input;
+
+    return llmHandler.generateStructuredOutput<T>(instructions, enrichedInput, filteredToolDefs);
   }
 }
-

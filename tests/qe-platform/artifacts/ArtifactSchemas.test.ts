@@ -5,6 +5,7 @@ import {
   createAgentRunContext,
   createArtifact,
   createExecutionArtifact,
+  createFailureDiagnosisArtifact,
   ExecutionArtifact,
   FailureDiagnosisArtifact,
   JiraRequirementArtifact,
@@ -158,18 +159,29 @@ test.describe('Artifact Type Schemas', () => {
   });
 
   test('should create valid FailureDiagnosisArtifact', () => {
-    const diagnosisArtifact: FailureDiagnosisArtifact = createArtifact({
+    const diagnosisArtifact: FailureDiagnosisArtifact = createFailureDiagnosisArtifact(
       context,
-      artifactType: 'failure-diagnosis',
-      payload: {
-        classification: 'LOCATOR_FAILURE',
-        evidence: 'Expected locator button[data-testid="create"] but found button#create-room',
-        proposedFix: 'AdminRoomsPageLocators.CREATE_BUTTON = "#create-room"',
+      {
+        targetIssueKey: 'APP-3',
+        failedScenarioId: 'SC-APP-3-001',
+        testFile: 'tests/admin/create-room.spec.ts',
+        failureCategory: 'LOCATOR_STALE_OR_MISSING',
+        confidenceScore: 'HIGH',
+        rootCauseAnalysis: {
+          summary: 'Button selector #createRoom timed out after 5000ms',
+          expectedBehavior: '#createRoom button present',
+          actualBehavior: 'Timeout waiting for #createRoom',
+        },
+        evidenceReferences: {
+          consoleLogSnippet: 'Timeout 5000ms exceeded waiting for #createRoom',
+        },
       },
-    });
+      'ART-execution-APP-3-222222'
+    );
 
     expect(diagnosisArtifact.metadata.artifactType).toBe('failure-diagnosis');
-    expect(diagnosisArtifact.payload.classification).toBe('LOCATOR_FAILURE');
+    expect(diagnosisArtifact.payload.failureCategory).toBe('LOCATOR_STALE_OR_MISSING');
+    expect(diagnosisArtifact.payload.confidenceScore).toBe('HIGH');
   });
 
   test('should create valid PullRequestArtifact', () => {

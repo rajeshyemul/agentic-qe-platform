@@ -375,3 +375,15 @@ For a browser smoke check, run:
 ```bash
 npm run test:smoke
 ```
+
+---
+
+## 14. Agentic QE Platform Integration Architecture
+
+The framework is extended with a governed, 7-stage Agentic QE Platform (`src/qe-platform`):
+
+- **[Platform Architecture Specification](qe-platform/platform-architecture.md)**
+- **[Orchestration & State Management Specification](qe-platform/orchestration-and-state.md)**
+- **[Governance Gate & Artifact Contract Specification](qe-platform/governance-and-artifacts.md)**
+- **[ADR-001: Jira Connector vs MCP Tool Integration](qe-platform/decisions/ADR-001-Jira-Connector-vs-MCP.md)**
+

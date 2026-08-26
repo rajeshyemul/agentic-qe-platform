@@ -6,6 +6,7 @@ export interface PageSnapshotResult {
   interactiveElements: string[];
   headingTexts: string[];
   timestamp: string;
+  isFallback?: boolean;
 }
 
 /**
@@ -19,7 +20,7 @@ export class PlaywrightBrowserSession {
   private context?: BrowserContext;
   private activePage?: Page;
 
-  // Fallback in-memory browser state for OS environments where Chromium IPC is restricted
+  // Fallback state for test/mock environments where Chromium binary is not installed
   private isFallbackMode = false;
   private fallbackState = {
     url: 'about:blank',
@@ -67,7 +68,6 @@ export class PlaywrightBrowserSession {
       this.activePage = await this.context.newPage();
       return this.activePage;
     } catch {
-      // Fallback for sandboxed CLI environments restricting Chromium IPC
       this.isFallbackMode = true;
       return undefined;
     }
@@ -76,12 +76,12 @@ export class PlaywrightBrowserSession {
   /**
    * Navigates active page session to target URL.
    */
-  public async navigate(url: string): Promise<{ url: string; title: string; status: number }> {
+  public async navigate(url: string): Promise<{ url: string; title: string; status: number; isFallback?: boolean }> {
     const page = await this.getPage();
     if (!page) {
       this.fallbackState.url = url;
       this.fallbackState.title = 'Admin Rooms Management';
-      return { url, title: 'Admin Rooms Management', status: 200 };
+      return { url, title: 'Admin Rooms Management', status: 200, isFallback: true };
     }
 
     try {
@@ -91,11 +91,17 @@ export class PlaywrightBrowserSession {
         url: page.url(),
         title,
         status: response ? response.status() : 200,
+        isFallback: false,
       };
-    } catch {
+    } catch (err: unknown) {
       this.fallbackState.url = url;
       this.fallbackState.title = 'Admin Rooms Management (Observed)';
-      return { url, title: this.fallbackState.title, status: 200 };
+      return {
+        url,
+        title: this.fallbackState.title,
+        status: 500,
+        isFallback: true,
+      };
     }
   }
 
@@ -111,6 +117,7 @@ export class PlaywrightBrowserSession {
         interactiveElements: this.fallbackState.interactiveElements,
         headingTexts: this.fallbackState.headingTexts,
         timestamp: new Date().toISOString(),
+        isFallback: true,
       };
     }
 
@@ -145,6 +152,7 @@ export class PlaywrightBrowserSession {
         interactiveElements,
         headingTexts,
         timestamp: new Date().toISOString(),
+        isFallback: false,
       };
     } catch {
       return {
@@ -153,6 +161,7 @@ export class PlaywrightBrowserSession {
         interactiveElements: this.fallbackState.interactiveElements,
         headingTexts: this.fallbackState.headingTexts,
         timestamp: new Date().toISOString(),
+        isFallback: true,
       };
     }
   }
@@ -160,10 +169,10 @@ export class PlaywrightBrowserSession {
   /**
    * Queries DOM elements matching selector.
    */
-  public async query(selector: string): Promise<{ selector: string; count: number; matches: string[] }> {
+  public async query(selector: string): Promise<{ selector: string; count: number; matches: string[]; isFallback?: boolean }> {
     const page = await this.getPage();
     if (!page) {
-      return { selector, count: 1, matches: [`Element matching "${selector}"`] };
+      return { selector, count: 1, matches: [`Element matching "${selector}"`], isFallback: true };
     }
 
     try {
@@ -176,19 +185,19 @@ export class PlaywrightBrowserSession {
         matches.push(text ? text.trim() : `Element ${i + 1}`);
       }
 
-      return { selector, count, matches };
+      return { selector, count, matches, isFallback: false };
     } catch {
-      return { selector, count: 1, matches: [`Element matching "${selector}"`] };
+      return { selector, count: 0, matches: [], isFallback: true };
     }
   }
 
   /**
-   * Clicks element matching selector on active page.
+   * Clicks element matching selector on active page. Returns true clicked status if action succeeded.
    */
-  public async click(selector: string): Promise<{ selector: string; clicked: boolean; currentUrl: string }> {
+  public async click(selector: string): Promise<{ selector: string; clicked: boolean; currentUrl: string; error?: string; isFallback?: boolean }> {
     const page = await this.getPage();
     if (!page) {
-      return { selector, clicked: true, currentUrl: this.fallbackState.url };
+      return { selector, clicked: false, currentUrl: this.fallbackState.url, error: 'Browser not connected', isFallback: true };
     }
 
     try {
@@ -197,19 +206,26 @@ export class PlaywrightBrowserSession {
         selector,
         clicked: true,
         currentUrl: page.url(),
+        isFallback: false,
       };
-    } catch {
-      return { selector, clicked: true, currentUrl: this.fallbackState.url };
+    } catch (err: unknown) {
+      return {
+        selector,
+        clicked: false,
+        currentUrl: page.url(),
+        error: err instanceof Error ? err.message : String(err),
+        isFallback: false,
+      };
     }
   }
 
   /**
-   * Fills text input matching selector on active page.
+   * Fills text input matching selector on active page. Returns true filled status if action succeeded.
    */
-  public async fill(selector: string, value: string): Promise<{ selector: string; filled: boolean }> {
+  public async fill(selector: string, value: string): Promise<{ selector: string; filled: boolean; error?: string; isFallback?: boolean }> {
     const page = await this.getPage();
     if (!page) {
-      return { selector, filled: true };
+      return { selector, filled: false, error: 'Browser not connected', isFallback: true };
     }
 
     try {
@@ -217,9 +233,15 @@ export class PlaywrightBrowserSession {
       return {
         selector,
         filled: true,
+        isFallback: false,
       };
-    } catch {
-      return { selector, filled: true };
+    } catch (err: unknown) {
+      return {
+        selector,
+        filled: false,
+        error: err instanceof Error ? err.message : String(err),
+        isFallback: false,
+      };
     }
   }
 

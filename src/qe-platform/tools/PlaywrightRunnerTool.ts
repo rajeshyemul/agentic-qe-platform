@@ -84,7 +84,9 @@ export class PlaywrightRunnerTool {
       exitCode,
       executionCategory: category,
       framework: 'Playwright',
-      frameworkVersion: '1.59.1',
+      frameworkVersion: (() => {
+        try { return require('@playwright/test/package.json').version; } catch { return '1.58.2'; }
+      })(),
       browser: 'chromium',
       browserVersion: '121.0',
       sourceCodeHash: options.sourceCodeHash || 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
