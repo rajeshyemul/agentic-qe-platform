@@ -71,3 +71,4 @@ export interface PipelineRunState {
 3. **In-Process Concurrency Mutex Locking**: Maintained via `FileRunStateStore.lockMap`. Serializes concurrent `save()` and `load()` calls for the same `runId` to eliminate TOCTOU race conditions.
 4. **Idempotency Guard**: `submitHumanApproval()` validates that `state.status === 'AWAITING_HUMAN_APPROVAL'`. Rejects duplicate approval submissions on active, completed, or rejected runs.
 5. **Stage Error Boundary Protection**: Error catch blocks inspect `state.stages[state.currentStage]` and assert `status !== 'COMPLETED'` before updating error details, preserving completed stage records on downstream retries.
+

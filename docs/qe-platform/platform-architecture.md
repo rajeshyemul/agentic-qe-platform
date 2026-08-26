@@ -95,3 +95,4 @@ The platform strictly enforces a **5-tier separation of concerns**:
 8. **Path Traversal Sanitization**: All `runId` and `artifactId` operations reject path traversal strings (`..`, `/`, `\`).
 9. **In-Process Concurrency Locks**: Mutex locking in `FileRunStateStore` serializes concurrent reads/writes per `runId`.
 10. **Direct Code AST/Regex Scenario Authorization**: `AgentRuntime` parses generated TypeScript code content directly using `\bSC-[A-Z0-9]+-[0-9]+-[0-9]+\b` to enforce `generated ⊆ approved`.
+

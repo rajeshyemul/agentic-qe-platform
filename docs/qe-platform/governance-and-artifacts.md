@@ -55,3 +55,4 @@ ART-007 FailureDiagnosisArtifact (Diagnosis & Remediation) [parent: ART-006]
 - **Immutability Guard**: Overwriting existing artifact files is forbidden.
 - **Atomic Writes**: Writes serialized JSON to `${path}.tmp.${timestamp}`, then renames atomically.
 - **Path Traversal Protection**: Asserts `runId` and `artifactId` contain no path traversal characters (`..`, `/`, `\`).
+
