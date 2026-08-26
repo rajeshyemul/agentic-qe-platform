@@ -163,8 +163,10 @@ export class QEPlatformOrchestrator {
 
       return state;
     } catch (err: unknown) {
-      state.stages[state.currentStage].status = 'FAILED';
-      state.stages[state.currentStage].error = err instanceof Error ? err.message : String(err);
+      if (state.stages && state.stages[state.currentStage] && state.stages[state.currentStage].status !== 'COMPLETED') {
+        state.stages[state.currentStage].status = 'FAILED';
+        state.stages[state.currentStage].error = err instanceof Error ? err.message : String(err);
+      }
       state.status = 'COMPLETED_FAILURE';
       state.completedAt = new Date().toISOString();
       await this.stateStore.save(state);
@@ -329,8 +331,10 @@ export class QEPlatformOrchestrator {
       await this.stateStore.save(state);
       return state;
     } catch (err: unknown) {
-      state.stages[state.currentStage].status = 'FAILED';
-      state.stages[state.currentStage].error = err instanceof Error ? err.message : String(err);
+      if (state.stages && state.stages[state.currentStage] && state.stages[state.currentStage].status !== 'COMPLETED') {
+        state.stages[state.currentStage].status = 'FAILED';
+        state.stages[state.currentStage].error = err instanceof Error ? err.message : String(err);
+      }
       state.status = 'COMPLETED_FAILURE';
       state.completedAt = new Date().toISOString();
       await this.stateStore.save(state);

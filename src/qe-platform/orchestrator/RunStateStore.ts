@@ -10,20 +10,62 @@ export interface RunStateStore {
 
 /**
  * File-system backed persistence implementation of RunStateStore.
- * Saves and loads PipelineRunState to/from .runs/<runId>/state.json.
+ * Saves and loads PipelineRunState to/from .runs/<runId>/state.json using atomic writes,
+ * path traversal sanitization guards, and in-process concurrency locking.
  */
 export class FileRunStateStore implements RunStateStore {
   private readonly baseDir: string;
+  private static lockMap = new Map<string, Promise<void>>();
 
   constructor(baseDir = process.cwd()) {
     this.baseDir = baseDir;
   }
 
   /**
-   * Persists PipelineRunState to disk.
+   * Asserts runId safety against path traversal attacks.
+   */
+  private validateRunId(runId: string): string {
+    if (!runId || !runId.trim() || /[\/\\]|\.\./.test(runId)) {
+      throw createPlatformError(
+        'INVALID_RUN_ID',
+        'SECURITY',
+        `Unsafe or malformed runId "${runId}" detected (path traversal characters forbidden)`,
+        { retryable: false }
+      );
+    }
+    return runId.trim();
+  }
+
+  /**
+   * Acquires a serialized in-process mutex lock for a specific runId.
+   */
+  private async acquireLock<T>(runId: string, fn: () => Promise<T>): Promise<T> {
+    const safeRunId = this.validateRunId(runId);
+    const prevPromise = FileRunStateStore.lockMap.get(safeRunId) || Promise.resolve();
+
+    let release: () => void;
+    const nextPromise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    FileRunStateStore.lockMap.set(safeRunId, prevPromise.then(() => nextPromise));
+
+    await prevPromise;
+    try {
+      return await fn();
+    } finally {
+      release!();
+      if (FileRunStateStore.lockMap.get(safeRunId) === nextPromise) {
+        FileRunStateStore.lockMap.delete(safeRunId);
+      }
+    }
+  }
+
+  /**
+   * Persists PipelineRunState to disk using atomic write operations.
    */
   public async save(state: PipelineRunState): Promise<void> {
-    if (!state || !state.runId || !state.runId.trim()) {
+    if (!state || !state.runId) {
       throw createPlatformError(
         'INVALID_RUN_STATE',
         'VALIDATION',
@@ -32,13 +74,20 @@ export class FileRunStateStore implements RunStateStore {
       );
     }
 
-    const runDir = path.join(this.baseDir, '.runs', state.runId);
-    await fs.promises.mkdir(runDir, { recursive: true });
+    const safeRunId = this.validateRunId(state.runId);
 
-    const stateFilePath = path.join(runDir, 'state.json');
-    const serialized = JSON.stringify(state, null, 2);
+    return this.acquireLock(safeRunId, async () => {
+      const runDir = path.join(this.baseDir, '.runs', safeRunId);
+      await fs.promises.mkdir(runDir, { recursive: true });
 
-    await fs.promises.writeFile(stateFilePath, serialized, 'utf8');
+      const stateFilePath = path.join(runDir, 'state.json');
+      const tmpFilePath = path.join(runDir, `state.json.tmp.${Date.now()}`);
+      const serialized = JSON.stringify(state, null, 2);
+
+      // Atomic write: Write to temporary file first, then perform atomic rename
+      await fs.promises.writeFile(tmpFilePath, serialized, 'utf8');
+      await fs.promises.rename(tmpFilePath, stateFilePath);
+    });
   }
 
   /**
@@ -49,22 +98,26 @@ export class FileRunStateStore implements RunStateStore {
       return undefined;
     }
 
-    const stateFilePath = path.join(this.baseDir, '.runs', runId, 'state.json');
+    const safeRunId = this.validateRunId(runId);
 
-    if (!fs.existsSync(stateFilePath)) {
-      return undefined;
-    }
+    return this.acquireLock(safeRunId, async () => {
+      const stateFilePath = path.join(this.baseDir, '.runs', safeRunId, 'state.json');
 
-    try {
-      const content = await fs.promises.readFile(stateFilePath, 'utf8');
-      return JSON.parse(content) as PipelineRunState;
-    } catch (err) {
-      throw createPlatformError(
-        'DESERIALIZATION_FAILED',
-        'EXECUTION',
-        `Failed to parse persisted run state for runId "${runId}": ${err instanceof Error ? err.message : String(err)}`,
-        { retryable: false }
-      );
-    }
+      if (!fs.existsSync(stateFilePath)) {
+        return undefined;
+      }
+
+      try {
+        const content = await fs.promises.readFile(stateFilePath, 'utf8');
+        return JSON.parse(content) as PipelineRunState;
+      } catch (err) {
+        throw createPlatformError(
+          'DESERIALIZATION_FAILED',
+          'EXECUTION',
+          `Failed to parse persisted run state for runId "${safeRunId}": ${err instanceof Error ? err.message : String(err)}`,
+          { retryable: false }
+        );
+      }
+    });
   }
 }
