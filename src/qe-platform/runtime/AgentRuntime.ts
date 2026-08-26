@@ -395,19 +395,40 @@ export class AgentRuntime {
       }
 
       const approvedSet = new Set(approvedScenarioIds);
+
+      // 1. Validate authorizedScenarioIds list
       if (Array.isArray(codeGenPayload.authorizedScenarioIds) && codeGenPayload.authorizedScenarioIds.length > 0) {
         for (const id of codeGenPayload.authorizedScenarioIds) {
           if (!approvedSet.has(id)) {
             throw createPlatformError(
               'GENERATED_SCENARIO_NOT_AUTHORIZED',
               'VALIDATION',
-              `Generated code includes scenario ID "${id}" which is not authorized by ApprovalArtifact`,
+              `Generated code payload includes scenario ID "${id}" which is not authorized by ApprovalArtifact`,
               { retryable: false }
             );
           }
         }
       } else {
         codeGenPayload.authorizedScenarioIds = approvedScenarioIds;
+      }
+
+      // 2. Direct Code Inspection: Extract scenario IDs from generated TypeScript code content
+      for (const change of codeGenPayload.proposedChanges) {
+        if (change.content) {
+          const scenarioMatches = change.content.match(/\bSC-[A-Z0-9]+-[0-9]+-[0-9]+\b/g);
+          if (scenarioMatches) {
+            for (const matchedId of scenarioMatches) {
+              if (!approvedSet.has(matchedId)) {
+                throw createPlatformError(
+                  'GENERATED_SCENARIO_NOT_AUTHORIZED',
+                  'VALIDATION',
+                  `Generated code content in "${change.filePath}" contains scenario ID "${matchedId}" which is not authorized by ApprovalArtifact`,
+                  { retryable: false }
+                );
+              }
+            }
+          }
+        }
       }
 
       const projectRoot = process.cwd();

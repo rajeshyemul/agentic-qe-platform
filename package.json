@@ -1,16 +1,16 @@
 {
-  "name": "ts-pw-ui-framework-ai",
-  "version": "1.0.0",
-  "description": "Playwright and TypeScript framework platform for Agentic AI for Quality Engineering implementations",
+  "name": "agentic-qe-platform",
+  "version": "0.1.0",
+  "description": "Governed, contract-driven Agentic QE platform for requirement analysis, live application exploration, human-approved Playwright test generation, deterministic execution, and failure diagnosis.",
   "main": "index.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rajeshyemul/ts-pw-ui-framework_AI.git"
+    "url": "https://github.com/rajeshyemul/agentic-qe-platform.git"
   },
   "bugs": {
-    "url": "https://github.com/rajeshyemul/ts-pw-ui-framework_AI/issues"
+    "url": "https://github.com/rajeshyemul/agentic-qe-platform/issues"
   },
-  "homepage": "https://github.com/rajeshyemul/ts-pw-ui-framework_AI#readme",
+  "homepage": "https://github.com/rajeshyemul/agentic-qe-platform#readme",
   "files": [
     "src",
     "tests",
