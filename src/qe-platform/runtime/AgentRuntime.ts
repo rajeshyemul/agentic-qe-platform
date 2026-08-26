@@ -3,6 +3,7 @@ import { AgentExecutionResult } from '../agents/AgentExecutionResult';
 import { ApprovalArtifact } from '../artifacts/schemas/ApprovalArtifact';
 import { CodeGenerationArtifact, CodeGenerationPayload, createCodeGenerationArtifact } from '../artifacts/schemas/CodeGenerationArtifact';
 import { createExecutionArtifact, ExecutionArtifact, ExecutionResultPayload } from '../artifacts/schemas/ExecutionArtifact';
+import { createFailureDiagnosisArtifact, FailureDiagnosisArtifact, FailureDiagnosisPayload } from '../artifacts/schemas/FailureDiagnosisArtifact';
 import { createJiraRequirementArtifact, JiraRequirementArtifact } from '../artifacts/schemas/JiraRequirementArtifact';
 import { createRequirementAnalysisArtifact, RequirementAnalysisArtifact, RequirementUnderstanding } from '../artifacts/schemas/RequirementAnalysisArtifact';
 import { createTestPlanArtifact, TestPlanArtifact, TestPlanPayload } from '../artifacts/schemas/TestPlanArtifact';
@@ -529,6 +530,79 @@ export class AgentRuntime {
             'AGENT_RUNTIME_FAILED',
             'AGENT',
             `AgentRuntime test execution failed: ${err instanceof Error ? err.message : String(err)}`,
+            { retryable: false, cause: String(err) }
+          );
+
+      return {
+        status: 'FAILED',
+        error: platformErr,
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+  }
+
+  public async executeFailureDiagnosis(
+    context: AgentRunContext,
+    inputArtifact?: ExecutionArtifact,
+    configPathOverride?: string
+  ): Promise<AgentExecutionResult<FailureDiagnosisArtifact>> {
+    const startTime = Date.now();
+
+    try {
+      if (!inputArtifact) {
+        throw createPlatformError(
+          'MISSING_INPUT',
+          'VALIDATION',
+          'HealerAgent requires a valid inputArtifact (ExecutionArtifact)',
+          { retryable: false }
+        );
+      }
+
+      if (!inputArtifact.metadata || inputArtifact.metadata.artifactType !== 'execution' || !inputArtifact.payload) {
+        throw createPlatformError(
+          'INVALID_INPUT_ARTIFACT',
+          'VALIDATION',
+          'Input artifact must be a valid ExecutionArtifact (ART-006)',
+          { retryable: false }
+        );
+      }
+
+      const targetConfigPath = configPathOverride || 'config/agents/healer.yaml';
+      const config = AgentConfigLoader.loadFromFile(targetConfigPath);
+
+      const diagnosisPayload = await this.toolCallingEngine.generateWithTools<FailureDiagnosisPayload>(
+        config.instructions,
+        inputArtifact.payload,
+        config.tools || [],
+        this.llmHandler
+      );
+
+      if (!diagnosisPayload || !diagnosisPayload.targetIssueKey || !diagnosisPayload.failedScenarioId || !diagnosisPayload.failureCategory) {
+        throw createPlatformError(
+          'INVALID_LLM_OUTPUT',
+          'VALIDATION',
+          'LLM reasoning returned incomplete FailureDiagnosisPayload object',
+          { retryable: false }
+        );
+      }
+
+      const parentArtifactId = inputArtifact.metadata.artifactId;
+      const artifact = createFailureDiagnosisArtifact(context, diagnosisPayload, parentArtifactId);
+
+      return {
+        status: 'SUCCESS',
+        outputArtifact: artifact,
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    } catch (err: unknown) {
+      const platformErr = (err as PlatformError).kind
+        ? (err as PlatformError)
+        : createPlatformError(
+            'AGENT_RUNTIME_FAILED',
+            'AGENT',
+            `AgentRuntime failure diagnosis failed: ${err instanceof Error ? err.message : String(err)}`,
             { retryable: false, cause: String(err) }
           );
 

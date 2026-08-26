@@ -16,4 +16,5 @@ export * from './tools/PlaywrightBrowserSession';
 export * from './tools/FrameworkInspectorTool';
 export * from './tools/PlaywrightRunnerTool';
 export * from './workspace/CodeProposalMaterializer';
+export * from './orchestrator';
 

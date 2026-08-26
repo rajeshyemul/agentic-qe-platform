@@ -5,5 +5,6 @@ export * from './RequirementAnalysisAgent';
 export * from './PlannerAgent';
 export * from './TestGeneratorAgent';
 export * from './TestExecutionAgent';
+export * from './HealerAgent';
 
 

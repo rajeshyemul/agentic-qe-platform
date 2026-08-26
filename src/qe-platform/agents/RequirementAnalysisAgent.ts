@@ -20,18 +20,22 @@ export class RequirementAnalysisAgent
   private readonly configPath: string;
 
   constructor(
-    llmHandler?: LLMReasoningHandler,
+    runtimeOrLlm?: AgentRuntime | LLMReasoningHandler,
     configPath = 'config/agents/requirement_analysis.yaml'
   ) {
     this.configPath = configPath;
-    this.runtime = new AgentRuntime(configPath, llmHandler);
+    if (runtimeOrLlm && 'executeRequirementAnalysis' in runtimeOrLlm) {
+      this.runtime = runtimeOrLlm as AgentRuntime;
+    } else {
+      this.runtime = new AgentRuntime(configPath, runtimeOrLlm as LLMReasoningHandler);
+    }
   }
 
   /**
-   * Executes QE requirement analysis on the provided input JiraRequirementArtifact.
+   * Executes AI-driven requirement deconstruction logic bound to context and input JiraRequirementArtifact.
    *
-   * @param context Execution run context
-   * @param inputArtifact Input JiraRequirementArtifact produced by JiraExtractorAgent / JiraConnector
+   * @param context Active AgentRunContext
+   * @param inputArtifact Raw JiraRequirementArtifact (ART-001) produced by JiraExtractorAgent
    */
   async run(
     context: AgentRunContext,
@@ -67,16 +71,46 @@ export class RequirementAnalysisAgent
       };
     }
 
+    if (
+      !inputArtifact.metadata ||
+      inputArtifact.metadata.artifactType !== 'jira-requirement' ||
+      !inputArtifact.payload
+    ) {
+      return {
+        status: 'FAILED',
+        error: createPlatformError(
+          'INVALID_INPUT_ARTIFACT',
+          'VALIDATION',
+          'Input artifact must be a valid JiraRequirementArtifact (ART-001)',
+          { retryable: false }
+        ),
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
+    if (inputArtifact.metadata.runId !== context.runId) {
+      return {
+        status: 'FAILED',
+        error: createPlatformError(
+          'CROSS_RUN_ANALYSIS_FORBIDDEN',
+          'VALIDATION',
+          `Cross-run analysis attempt detected! Context runId (${context.runId}) does not match artifact runId (${inputArtifact.metadata.runId})`,
+          { retryable: false }
+        ),
+        executedAt: new Date().toISOString(),
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
     const result = await this.runtime.executeRequirementAnalysis(
       context,
       inputArtifact,
       this.configPath
     );
-
     return {
       ...result,
       executedAt: new Date().toISOString(),
     };
   }
 }
-
